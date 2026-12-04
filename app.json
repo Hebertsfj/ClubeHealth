@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Clube Health",
+    "slug": "clube-health",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#080e0d",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.clubehealth.app"
+    },
+    "android": {
+      "package": "com.clubehealth.app"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "scheme": "clubehealth",
+    "extra": {
+      "eas": {
+        "projectId": "7be8c3c3-d592-4244-a782-0cacb2c78b12"
+      }
+    },
+    "plugins": [
+      "expo-font"
+    ]
+  }
+}

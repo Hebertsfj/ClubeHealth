@@ -1,0 +1,144 @@
+import React,{useCallback,useEffect,useState} from 'react';
+import {AppState,BackHandler,Modal,Platform,Pressable,StatusBar,StyleSheet,View} from 'react-native';
+import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Linking from 'expo-linking';
+import {backend,completeCallback,loadProfile} from './src/auth';
+import {Welcome,Account,Initial,Goals,Devices,Ready} from './src/Onboarding';
+import {Home,Start,Running,Summary} from './src/Activity';
+import {Ranking,Challenges,Levels,Benefits,Shop,Community,Events} from './src/Clube';
+import {Profile} from './src/Profile';
+import {Btn,C,Icon,Item,S,T} from './src/ui';
+
+const screens={welcome:Welcome,account:Account,initial:Initial,goals:Goals,devices:Devices,ready:Ready,home:Home,start:Start,running:Running,summary:Summary,ranking:Ranking,challenges:Challenges,levels:Levels,benefits:Benefits,shop:Shop,community:Community,events:Events,profile:Profile};
+const tabs=[['home','home-outline','Início'],['start','calendar-check-outline','Atividades'],['challenges','trophy-outline','Desafios'],['community','account-group-outline','Comunidade'],['more','menu','Mais']];
+const tabScreens=new Set(['home','ranking','challenges','community','profile']);
+const menu=[['profile','account-circle-outline','Perfil'],['ranking','chart-bar','Ranking'],['levels','shield-star-outline','Níveis e conquistas'],['benefits','gift-outline','Benefícios'],['shop','shopping-outline','Loja Clube Health'],['events','calendar-outline','Eventos']];
+const storageKey='clube-health-demo';
+const webScreen=Platform.OS==='web'?new URLSearchParams(globalThis.location?.search||'').get('tela'):null;
+const initialRoute=Object.hasOwn(screens,webScreen)?webScreen:'welcome';
+
+function AppContent(){
+ const [stack,setStack]=useState([{name:initialRoute,params:{}}]);
+ const [user,setUser]=useState({});
+ const [loaded,setLoaded]=useState(!backend);
+ const [accountId,setAccountId]=useState(null);
+ const [dialog,setDialog]=useState(null);
+ const [more,setMore]=useState(false);
+ const {name,params}=stack[stack.length-1];
+ const Screen=screens[name];
+ useEffect(()=>{
+  if(!backend)return;
+  let live=true,activeId=null,generation=0;
+  const showError=(error)=>{if(live)setDialog({title:'Não foi possível carregar o perfil',message:error.message});};
+  const processSession=async(session)=>{
+   if(!live)return;
+   const id=session?.user.id||null;
+   if(!id){
+    if(activeId){
+     generation++;
+     activeId=null;
+     setAccountId(null);
+     setUser({});
+     setMore(false);
+     setStack([{name:'welcome',params:{}}]);
+    }
+    setLoaded(true);
+    return;
+   }
+   if(activeId===id)return;
+   activeId=id;
+   const request=++generation;
+   setLoaded(false);
+   try{
+    const [{profile,completed},stored]=await Promise.all([
+     loadProfile(session),AsyncStorage.getItem(storageKey+':'+id).catch(()=>null),
+    ]);
+    if(!live||request!==generation)return;
+    const progress=stored?JSON.parse(stored):{};
+    setUser({...progress,...profile});
+    setAccountId(id);
+    setDialog(null);
+    setStack([{name:completed?'home':'initial',params:{}}]);
+   }catch(error){
+    if(!live||request!==generation)return;
+    activeId=null;
+    setAccountId(null);
+    setUser({});
+    setStack([{name:'account',params:{login:true}}]);
+    showError(error);
+   }finally{
+    if(live&&request===generation)setLoaded(true);
+   }
+  };
+  const {data:{subscription}}=backend.auth.onAuthStateChange((event,session)=>{
+   if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT'].includes(event))setTimeout(()=>processSession(session),0);
+  });
+  const open=async(url)=>{
+   try{
+    const session=await completeCallback(url);
+    if(session&&Platform.OS==='web')window.history.replaceState({},'', '/');
+   }catch(error){
+    if(live){setLoaded(true);setStack([{name:'account',params:{login:true}}]);showError(error);}
+   }
+  };
+  const link=Linking.addEventListener('url',({url})=>open(url));
+  if(Platform.OS==='web')open(window.location.href);
+  else Linking.getInitialURL().then(open).catch(showError);
+  const state=Platform.OS!=='web'?AppState.addEventListener('change',(next)=>{
+   if(next==='active')backend.auth.startAutoRefresh();
+   else backend.auth.stopAutoRefresh();
+  }):null;
+  return ()=>{live=false;subscription.unsubscribe();link.remove();state?.remove();if(state)backend.auth.stopAutoRefresh();};
+ },[]);
+ useEffect(()=>{
+  if(accountId&&loaded){
+   const {events,saved,goals}=user;
+   AsyncStorage.setItem(storageKey+':'+accountId,JSON.stringify({events,saved,goals})).catch(()=>{});
+  }
+ },[accountId,loaded,user]);
+ const go=useCallback((next,options={})=>{
+  setMore(false);
+  setStack((prev)=>{
+   const route={name:next,params:options};
+   if(next==='home'||next==='welcome')return [route];
+   const last=prev[prev.length-1];
+   if(last.name===next)return [...prev.slice(0,-1),route];
+   return [...prev,route];
+  });
+ },[]);
+ const back=useCallback(()=>{setStack((prev)=>prev.length>1?prev.slice(0,-1):[{name:'home',params:{}}]);},[]);
+ useEffect(()=>{
+  const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(stack.length>1){back();return true;}return false;});
+  return ()=>sub.remove();
+ },[back,stack.length]);
+ async function signOut(){
+  if(!backend)return;
+  const {error}=await backend.auth.signOut({scope:'local'});
+  if(error)setDialog({title:'Não foi possível sair',message:error.message});
+ }
+ function update(values){setUser(prev=>({...prev,...values}));}
+ const appProps={go,back:name==='initial'&&accountId?signOut:back,user,update,params,notice:(title,message)=>setDialog({title,message})};
+ return <View style={styles.outer}><SafeAreaView style={[styles.frame,Platform.OS==='web'&&name!=='welcome'&&{paddingTop:20}]} edges={name==='welcome'?['bottom']:['top','bottom']}>
+ <StatusBar barStyle="light-content" translucent backgroundColor="transparent"/>
+ {loaded&&<Screen key={name+String(params.login||'')} {...appProps}/>}
+ {tabScreens.has(name)&&<View style={styles.tabs}>{tabs.map(([route,icon,label])=>{
+  const active=route===name||(route==='more'&&['ranking','profile'].includes(name));
+  return <Pressable key={route} accessibilityRole="tab" accessibilityState={{selected:active}} onPress={()=>route==='more'?setMore(true):go(route)} style={styles.tab}><Icon name={icon} size={21} color={active?C.green:C.text}/><T size={9} color={active?C.green:C.muted}>{label}</T></Pressable>;
+ })}</View>}
+ <Modal visible={more||Boolean(dialog)} transparent animationType="fade" onRequestClose={()=>{setMore(false);setDialog(null);}}>
+ <View style={styles.overlay}><Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={()=>{setMore(false);setDialog(null);}}/><View style={styles.panel}>
+ {dialog?<><T size={21} bold>{dialog.title}</T><T color={C.muted}>{dialog.message}</T><Btn label="Fechar" onPress={()=>setDialog(null)}/></>:<><T size={21} bold>Mais</T>{menu.map(([route,icon,title])=><Item key={route} icon={icon} title={title} onPress={()=>go(route)} end={<Icon name="chevron-right" size={16}/>}/>)}{accountId&&<Item icon="logout" title="Sair da conta" onPress={signOut}/>}</>}
+ </View></View>
+ </Modal>
+ </SafeAreaView></View>;
+}
+const styles=StyleSheet.create({
+ outer:{flex:1,backgroundColor:'#060a09',alignItems:'center'},
+ frame:{flex:1,width:'100%',maxWidth:Platform.OS==='web'?440:undefined,backgroundColor:C.bg},
+ tabs:{flexDirection:'row',borderTopWidth:1,borderColor:C.line,backgroundColor:C.bg,minHeight:54},
+ tab:{flex:1,alignItems:'center',justifyContent:'center',gap:4},
+ overlay:{flex:1,backgroundColor:'#000a',alignItems:'center',justifyContent:'flex-end',padding:16,paddingBottom:26},
+ panel:{...S.card,width:'100%',maxWidth:410,gap:10,padding:16},
+});
+export default function App(){return <SafeAreaProvider><AppContent/></SafeAreaProvider>;}

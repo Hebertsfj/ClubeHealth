@@ -1,0 +1,7 @@
+project_id = "clube-health"
+
+[functions.cep]
+verify_jwt = false
+
+[functions.social-birthday]
+verify_jwt = false
