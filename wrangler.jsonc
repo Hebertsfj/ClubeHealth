@@ -1,0 +1,15 @@
+{
+  "name": "clubehealth",
+  "compatibility_date": "2026-12-04",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "clubhealth_db",
+      "database_id": "5a3d7558-f475-47a8-b787-59c75ba0cd02"
+    }
+  ]
+}
