@@ -2,6 +2,7 @@
   "name": "clubehealth",
   "compatibility_date": "2026-12-04",
   "main": "./worker.js",
+  "keep_vars": true,
   "assets": {
   "directory": "./dist",
   "binding": "ASSETS",
