@@ -11,35 +11,141 @@ export function Welcome({go}) {
  <Btn label="Começar agora" onPress={()=>go('account')}/><Btn label="Já tenho uma conta" kind="outline" style={{backgroundColor:'#07100ccc'}} onPress={()=>go('account',{login:true})}/>
  </View></ImageBackground>;
 }
-export function Account({go,params,notice}){
- const login=params.login;
- const [name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState('');
- const [busy,setBusy]=useState(false);
- async function authenticate(provider){
-  if(busy)return;
-  if(!provider&&((!login&&!name.trim())||!/^\S+@\S+\.\S+$/.test(email.trim())||password.length<6)){
-   notice('Confira os campos','Use um e-mail válido e uma senha com pelo menos 6 caracteres.');return;
+export function Account({ go, params, notice }) {
+  const login = params?.login;
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function authenticate(provider) {
+    if (busy) return;
+
+    const trimmedEmail = email.trim();
+    const trimmedName = name.trim();
+    const validEmail = /^\S+@\S+\.\S+$/.test(trimmedEmail);
+
+    if (!provider && ((!login && !trimmedName) || !validEmail || password.length < 6)) {
+      notice(
+        'Confira os campos',
+        'Use um e-mail válido e uma senha com pelo menos 6 caracteres.'
+      );
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      if (provider) {
+        await socialAuth(provider);
+      } else {
+        const session = await emailAuth({
+          login,
+          name: trimmedName,
+          email: trimmedEmail,
+          password,
+        });
+
+        if (!login && !session) {
+          notice(
+            'Confirme seu e-mail',
+            'Abra o link que enviamos neste mesmo celular ou navegador para completar o perfil.'
+          );
+        }
+      }
+    } catch (error) {
+      notice('Não foi possível entrar', error.message);
+    } finally {
+      setBusy(false);
+    }
   }
-  setBusy(true);
-  try{
-   if(provider)await socialAuth(provider);
-   else {
-    const session=await emailAuth({login,name:name.trim(),email:email.trim(),password});
-    if(!login&&!session)notice('Confirme seu e-mail','Abra o link que enviamos neste mesmo celular ou navegador para completar o perfil.');
-   }
-  }catch(error){notice('Não foi possível entrar',error.message);}
-  finally{setBusy(false);}
- }
- return <Body style={{justifyContent:'center',gap:8}}>
- <Brand size={39}/><View style={{marginVertical:6,gap:2}}><T bold center size={21}>{login?'Entre na sua conta':'Crie sua conta'}</T><T center color={C.muted}>{login?'Bem-vindo de volta.':'Comece sua jornada hoje.'}</T></View>
- {[['Google','white','google'],['Apple','black','apple'],['Facebook','blue','facebook']].map(([label,kind,icon])=><Btn key={label} label={'Continuar com '+label} kind={kind} icon={icon} style={{minHeight:37}} onPress={()=>authenticate(label.toLowerCase())}/>)}
- <View style={[S.row,{marginVertical:4}]}><View style={{flex:1,height:1,backgroundColor:C.line}}/><T size={11}>OU</T><View style={{flex:1,height:1,backgroundColor:C.line}}/></View>
- {!login&&<Field placeholder="Nome completo" value={name} onChangeText={setName} autoComplete="name"/>}
- <Field placeholder="E-mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email"/>
- <Field placeholder="Senha" value={password} onChangeText={setPassword} secure autoComplete={login?'current-password':'new-password'}/>
- <Btn label={busy?'Aguarde…':login?'Entrar':'Criar conta'} onPress={()=>authenticate()} style={{marginTop:4}}/>
- {login?<Pressable onPress={()=>go('account')}><T center color={C.green}>Criar conta</T></Pressable>:<T center size={11} color={C.muted}>Ao criar sua conta, você concorda com os{'\n'}<T color={C.green} size={11}>Termos de Uso e Política de Privacidade.</T></T>}
- </Body>;
+
+  return (
+    <Body style={{ justifyContent: 'center', gap: 8 }}>
+      <Brand size={39} />
+
+      <View style={{ marginVertical: 6, gap: 2 }}>
+        <T bold center size={21}>
+          {login ? 'Entre na sua conta' : 'Crie sua conta'}
+        </T>
+        <T center color={C.muted}>
+          {login ? 'Bem-vindo de volta.' : 'Comece sua jornada hoje.'}
+        </T>
+      </View>
+
+      {[
+        ['Google', 'white', 'google'],
+        ['Apple', 'black', 'apple'],
+        ['Facebook', 'blue', 'facebook'],
+      ].map(([label, kind, icon]) => (
+        <Btn
+          key={label}
+          label={`Continuar com ${label}`}
+          kind={kind}
+          icon={icon}
+          style={{ minHeight: 37 }}
+          onPress={() => authenticate(icon)}
+        />
+      ))}
+
+      <View style={[S.row, { marginVertical: 4 }]}>
+        <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
+        <T size={11}>OU</T>
+        <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
+      </View>
+
+      {!login && (
+        <Field
+          placeholder="Nome completo"
+          value={name}
+          onChangeText={setName}
+          autoComplete="name"
+        />
+      )}
+
+      <Field
+        placeholder="E-mail"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+      />
+
+      <Field
+        placeholder="Senha"
+        value={password}
+        onChangeText={setPassword}
+        secure
+        autoComplete={login ? 'current-password' : 'new-password'}
+      />
+
+      <Btn
+        label={busy ? 'Aguarde…' : login ? 'Entrar' : 'Criar conta'}
+        onPress={() => authenticate()}
+        style={{ marginTop: 4 }}
+      />
+
+      {login ? (
+        <Pressable onPress={() => go('account')}>
+          <T center color={C.green}>Criar conta</T>
+        </Pressable>
+      ) : (
+        <>
+          <Pressable onPress={() => go('account', { login: true })}>
+            <T center color={C.green}>Fazer Login</T>
+            </Pressable>
+
+          <T center size={11} color={C.muted}>
+            Ao criar sua conta, você concorda com os{'\n'}
+            <T color={C.green} size={11}>
+              Termos de Uso e Política de Privacidade.
+            </T>
+          </T>
+        </>
+      )}
+    </Body>
+  );
 }
 function Step({step,back,title,sub,children,footer}){
  return <Body style={{paddingTop:12,gap:14}}>
