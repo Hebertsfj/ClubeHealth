@@ -81,3 +81,17 @@ supabase secrets set --env-file supabase/.env
 A função `cep` exige uma sessão, autentica no CWS e consulta `GET /cep/v2/enderecos/{cep}`. Ao digitar oito dígitos, os campos encontrados são preenchidos automaticamente e ficam bloqueados. O número é preenchido pelo usuário. Se algum campo não vier em um CEP genérico ou a consulta falhar, o endereço pode ser completado manualmente. Mantenha as credenciais dos Correios e dos provedores fora do código e do arquivo `.env` do app.
 
 A migração cria a tabela `profiles` com políticas de segurança por linha. Cada conta pode ler e atualizar apenas o próprio registro. O cadastro novo das quatro formas passa por **Complete seu perfil**. Contas com perfil já salvo retornam à Home ao entrar novamente.
+
+## Corrida com GPS
+
+Na aba **Atividades**, toque no Play e permita o acesso à localização precisa. O cronômetro começa em zero após a autorização e os pontos são adicionados ao mapa conforme chegam. **Pausar** interrompe o cronômetro e o recebimento de pontos. Ao retomar, o registro começa um novo segmento, sem ligar os pontos das duas partes nem somar o deslocamento da pausa. Mantenha o app aberto durante a corrida. Se o sistema mandar o app para segundo plano, a sessão é pausada para retomada manual.
+
+- No Android, o mapa da atividade usa OpenStreetMap com o trajeto desenhado pelo app. As imagens do mapa precisam de internet, e o GPS e o desenho do percurso continuam funcionando se elas não carregarem. O iOS usa Apple Maps. Na versão web, use HTTPS ou localhost para liberar a geolocalização. O mapa web usa Leaflet com OpenStreetMap.
+- O pace médio divide o tempo ativo pela distância GPS. A estimativa de calorias usa 1 kcal por kg de peso por km, com o peso do perfil quando informado. Sem peso, o app sinaliza a referência de 70 kg.
+- Ao finalizar, o resumo mostra os segmentos e os valores calculados. Salvar atualiza os totais da semana do app. Os pontos do percurso ficam na sessão até sair do resumo. O app não registra localização em segundo plano.
+
+## Foto de perfil
+
+Toque na foto do perfil para abrir a câmera ou a galeria. No navegador, a foto recebe uma camada cinza e um lápis ao passar o mouse ou focar pelo teclado. A câmera no navegador requer HTTPS ou localhost e permissão de acesso. A foto é armazenada neste dispositivo por conta.
+
+Em um build de desenvolvimento Android já instalado, rode `npm ci` e `npx expo run:android` na raiz do projeto para incluir os módulos nativos de foto.

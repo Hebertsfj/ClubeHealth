@@ -43,7 +43,7 @@ export function Brand({size=34}) {
  return <View style={[S.row,{gap:8,justifyContent:'center'}]}><Svg width={size*1.17} height={size*1.10} viewBox="0 0 70 64"><Path fill={C.green} d="M1 62L67 1L65 62L44 48Z"/></Svg><T bold size={size*.76} style={{lineHeight:size*.72,letterSpacing:.2}}>CLUBE{'\n'}HEALTH</T></View>;
 }
 export const photos = {cover:require('../assets/cover.jpg'),sunset:require('../assets/sunset.jpg'),event:require('../assets/event.jpg'),shirt:require('../assets/shirt.jpg'),cap:require('../assets/cap.jpg'),bottle:require('../assets/bottle.jpg'),sock:require('../assets/sock.jpg'),avatar:require('../assets/avatar.jpg'),julia:require('../assets/julia.jpg'),rafael:require('../assets/rafael.jpg')};
-export function Avatar({size=34,person=0}) {return <View style={{width:size,height:size,borderRadius:size/2,overflow:'hidden',backgroundColor:['#435c46','#986f55','#5d6d81','#36344b'][person%4]}}><Image source={[photos.avatar,photos.julia,photos.rafael][person%3]} style={{width:'100%',height:'100%',transform:[{scale:1+(person%3)*.12}]}}/></View>;}
+export function Avatar({size=34,person=0,uri}) {return <View style={{width:size,height:size,borderRadius:size/2,overflow:'hidden',backgroundColor:['#435c46','#986f55','#5d6d81','#36344b'][person%4]}}><Image source={uri?{uri}:[photos.avatar,photos.julia,photos.rafael][person%3]} style={{width:'100%',height:'100%',transform:[{scale:1+(person%3)*.12}]}}/></View>;}
 export function PhotoCard({source,children,height=122,style}) {
  return <ImageBackground source={source} imageStyle={{width:"100%",height:"100%"}} style={[S.hero,{minHeight:height,justifyContent:'flex-end'},style]}><View style={{backgroundColor:'#06100c82',padding:12,gap:4}}>{children}</View></ImageBackground>;
 }

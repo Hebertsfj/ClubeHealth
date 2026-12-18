@@ -1,13 +1,14 @@
 import React,{useState} from 'react';
 import {View} from 'react-native';
-import {Avatar,Body,C,Item,S,Stats,T,Tabs} from './ui';
+import ProfilePhoto from './profile/ProfilePhoto';
+import {Body,C,Item,S,Stats,T,Tabs} from './ui';
 
 const months=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set'];
 const bars=[35,56,31,43,31,58,78,58,29];
-export function Profile({user}){
+export function Profile({user,changeAvatar,notice}){
  const [tab,setTab]=useState('Resumo');
  return <Body style={{paddingTop:13,gap:12}}>
- <View style={S.row}><Avatar size={66}/><View style={{gap:3}}><T size={22} bold>{user.name||'Marden'}</T><T size={12} color={C.muted}>@{user.name?user.name.toLowerCase().replace(/\s/g,''):'mardenrun'}</T></View></View>
+ <View style={S.row}><ProfilePhoto uri={user.avatarUri} onChange={changeAvatar} notice={notice}/><View style={{gap:3}}><T size={22} bold>{user.name||'Marden'}</T><T size={12} color={C.muted}>@{user.name?user.name.toLowerCase().replace(/\s/g,''):'mardenrun'}</T></View></View>
  <Stats items={[[user.saved?'125':'124','Atividades'],['1.284','Seguidores'],['598','Seguindo']]}/>
  <View style={{height:1,backgroundColor:C.line}}/>
  <Tabs items={['Resumo','Estatísticas','Conquistas']} value={tab} onChange={setTab}/>

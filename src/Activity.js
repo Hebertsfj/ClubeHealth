@@ -10,7 +10,7 @@ export function Home({go,user,notice}){
  const week=totals?.week===currentWeek()?totals:null;
  const shortcuts=[['run','Iniciar atividade','start'],['trophy-outline','Desafios','challenges'],['chart-bar','Ranking','ranking'],['gift-outline','Benefícios','benefits']];
  return <Body style={{paddingTop:10,gap:15}}>
- <View style={[S.row,{marginBottom:5}]}><Pressable onPress={()=>go('profile')}><Avatar size={42}/></Pressable><View style={S.fill}><T size={18} bold>Olá, {user.name?.split(' ')[0]||'Marden'}!</T><T size={11} color={C.muted}>Bora buscar mais hoje?</T></View><Pressable accessibilityLabel="Notificações" onPress={()=>notice('Notificações','Você está em dia.')}><Icon name="bell-outline" color={C.green}/></Pressable><Pressable accessibilityLabel="Perfil" onPress={()=>go('profile')}><Icon name="fingerprint" color={C.green}/></Pressable></View>
+ <View style={[S.row,{marginBottom:5}]}><Pressable onPress={()=>go('profile')}><Avatar size={42} uri={user.avatarUri}/></Pressable><View style={S.fill}><T size={18} bold>Olá, {user.name?.split(' ')[0]||'Marden'}!</T><T size={11} color={C.muted}>Bora buscar mais hoje?</T></View><Pressable accessibilityLabel="Notificações" onPress={()=>notice('Notificações','Você está em dia.')}><Icon name="bell-outline" color={C.green}/></Pressable><Pressable accessibilityLabel="Perfil" onPress={()=>go('profile')}><Icon name="fingerprint" color={C.green}/></Pressable></View>
  <View style={[S.card,S.stack]}><T bold size={12}>Semana Atual</T><Stats items={[[week?kilometers(week.meters)+' km':totals?'0,00 km':'18,4 km','Distância'],[week?clock(week.elapsedMs):totals?'00:00:00':'3h12','Tempo'],[week?String(week.count):totals?'0':'4','Atividades']]}/></View>
  <Pressable onPress={()=>go('levels')} style={[S.card,S.row]}><Icon name="shield-half-full" size={42} color="#d0d5db"/><View style={[S.fill,{gap:4}]}><T size={10} color={C.muted}>Seu nível</T><T bold>SILVER</T><Bar value={62}/><T size={11} style={{textAlign:'right'}}>1.240 / 2.000 pts</T></View></Pressable>
  <View style={[S.between,{alignItems:'flex-start'}]}>{shortcuts.map(([icon,label,route])=><Pressable key={route} onPress={()=>go(route)} style={[S.fill,{alignItems:'center',gap:5}]}><View style={[S.center,{width:47,height:47,borderRadius:12,borderColor:'#32523b',borderWidth:1,backgroundColor:'#101b15'}]}><Icon name={icon} color={C.green}/></View><T size={10} center>{label}</T></Pressable>)}</View>
@@ -117,7 +117,7 @@ export function Summary({go,back,params,user,update,notice}){
  return <Body style={{paddingTop:10,gap:12}}>
  <View style={S.row}><View style={[S.center,{backgroundColor:C.green,width:43,height:43,borderRadius:12}]}><Icon name="check" size={30} color="#102413"/></View><View><T bold size={17}>Atividade concluída!</T><T color={C.muted} size={12}>{date}</T></View></View>
  <RouteMap segments={workout.segments} height={202} fit/>
- <View style={S.row}><Avatar size={32}/><View style={S.fill}><T bold>Corrida</T></View><Action label="Compartilhar corrida" icon="share-variant-outline" onPress={share}/></View>
+ <View style={S.row}><Avatar size={32} uri={user.avatarUri}/><View style={S.fill}><T bold>Corrida</T></View><Action label="Compartilhar corrida" icon="share-variant-outline" onPress={share}/></View>
  <View style={[S.card,{gap:15}]}>
   <Stats items={[[stats.distance+' km','Distância'],[stats.time,'Tempo ativo'],[stats.pace,'Pace médio']]}/>
   <Stats items={[[stats.calories,'Calorias estimadas (kcal)']]}/>

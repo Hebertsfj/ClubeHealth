@@ -8,6 +8,7 @@ import {Welcome,Account,Initial,Goals,Devices,Ready} from './src/Onboarding';
 import {Home,Start,Running,Summary} from './src/Activity';
 import {Ranking,Challenges,Levels,Benefits,Shop,Community,Events} from './src/Clube';
 import {Profile} from './src/Profile';
+import {deleteProfilePhoto} from './src/profile/photo';
 import {Btn,C,Icon,Item,S,T} from './src/ui';
 
 const screens={welcome:Welcome,account:Account,initial:Initial,goals:Goals,devices:Devices,ready:Ready,home:Home,start:Start,running:Running,summary:Summary,ranking:Ranking,challenges:Challenges,levels:Levels,benefits:Benefits,shop:Shop,community:Community,events:Events,profile:Profile};
@@ -28,7 +29,13 @@ function AppContent(){
  const {name,params}=stack[stack.length-1];
  const Screen=screens[name];
  useEffect(()=>{
-  if(!backend)return;
+  if(!backend){
+   let live=true;
+   AsyncStorage.getItem(storageKey+':avatar:preview').then((uri)=>{
+    if(live&&uri)setUser(prev=>prev.avatarUri?prev:{...prev,avatarUri:uri});
+   }).catch(()=>{});
+   return ()=>{live=false;};
+  }
   let live=true,activeId=null,generation=0;
   const showError=(error)=>{if(live)setDialog({title:'Não foi possível carregar o perfil',message:error.message});};
   const processSession=async(session)=>{
@@ -51,12 +58,13 @@ function AppContent(){
    const request=++generation;
    setLoaded(false);
    try{
-    const [{profile,completed},stored]=await Promise.all([
+    const [{profile,completed},stored,avatarUri]=await Promise.all([
      loadProfile(session),AsyncStorage.getItem(storageKey+':'+id).catch(()=>null),
+     AsyncStorage.getItem(storageKey+':avatar:'+id).catch(()=>null),
     ]);
     if(!live||request!==generation)return;
     const progress=stored?JSON.parse(stored):{};
-    setUser({...progress,...profile});
+    setUser({...progress,...profile,avatarUri});
     setAccountId(id);
     setDialog(null);
     setStack([{name:completed?'home':'initial',params:{}}]);
@@ -93,8 +101,8 @@ function AppContent(){
  },[]);
  useEffect(()=>{
   if(accountId&&loaded){
-   const {events,saved,goals}=user;
-   AsyncStorage.setItem(storageKey+':'+accountId,JSON.stringify({events,saved,goals})).catch(()=>{});
+   const {events,saved,goals,runTotals}=user;
+   AsyncStorage.setItem(storageKey+':'+accountId,JSON.stringify({events,saved,goals,runTotals})).catch(()=>{});
   }
  },[accountId,loaded,user]);
  const go=useCallback((next,options={})=>{
@@ -118,7 +126,18 @@ function AppContent(){
   if(error)setDialog({title:'Não foi possível sair',message:error.message});
  }
  function update(values){setUser(prev=>({...prev,...values}));}
- const appProps={go,back:name==='initial'&&accountId?signOut:back,user,update,params,notice:(title,message)=>setDialog({title,message})};
+ async function changeAvatar(uri){
+  const key=storageKey+':avatar:'+(accountId||'preview');
+  try{
+   await AsyncStorage.setItem(key,uri);
+   update({avatarUri:uri});
+   await deleteProfilePhoto(user.avatarUri);
+  }catch{
+   await deleteProfilePhoto(uri);
+   throw new Error('Não foi possível salvar a foto neste dispositivo.');
+  }
+ }
+ const appProps={go,back:name==='initial'&&accountId?signOut:back,user,update,changeAvatar,params,notice:(title,message)=>setDialog({title,message})};
  return <View style={styles.outer}><SafeAreaView style={[styles.frame,Platform.OS==='web'&&name!=='welcome'&&{paddingTop:20}]} edges={name==='welcome'?['bottom']:['top','bottom']}>
  <StatusBar barStyle="light-content" translucent backgroundColor="transparent"/>
  {loaded&&<Screen key={name+String(params.login||'')} {...appProps}/>}
