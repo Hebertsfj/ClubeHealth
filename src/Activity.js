@@ -1,28 +1,33 @@
-import React,{useEffect,useRef} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {BackHandler,Pressable,Share,View} from 'react-native';
 import RouteMap from './activity/RouteMap';
-import {clock,weightInKg,workoutStats} from './activity/metrics';
+import {weightInKg,workoutStats} from './activity/metrics';
+import ChallengeCard from './challenges/ChallengeCard';
+import {challengeToday} from './challenges/api';
 import {useRun} from './activity/useRun';
-import {Avatar,Bar,Body,Btn,C,Header,Icon,PhotoCard,S,Stats,T,photos} from './ui';
+import {addWorkout,totalsForWeek,weekKey,weeklyDuration} from './activity/weekly';
+import {Avatar,Bar,Body,Btn,C,Header,Icon,S,Stats,T} from './ui';
 
-export function Home({go,user,notice}){
- const totals=user.runTotals;
- const week=totals?.week===currentWeek()?totals:null;
+export function Home({go,user,notice,challenges}){
+ const [week,setWeek]=useState(()=>weekKey());
+ useEffect(()=>{
+  const timer=setInterval(()=>setWeek(weekKey()),15000);
+  return ()=>clearInterval(timer);
+ },[]);
+ const totals=totalsForWeek(user.runTotals,week);
  const shortcuts=[['run','Iniciar atividade','start'],['trophy-outline','Desafios','challenges'],['chart-bar','Ranking','ranking'],['gift-outline','Benefícios','benefits']];
  return <Body style={{paddingTop:10,gap:15}}>
  <View style={[S.row,{marginBottom:5}]}><Pressable onPress={()=>go('profile')}><Avatar size={42} uri={user.avatarUri}/></Pressable><View style={S.fill}><T size={18} bold>Olá, {user.name?.split(' ')[0]||'Marden'}!</T><T size={11} color={C.muted}>Bora buscar mais hoje?</T></View><Pressable accessibilityLabel="Notificações" onPress={()=>notice('Notificações','Você está em dia.')}><Icon name="bell-outline" color={C.green}/></Pressable><Pressable accessibilityLabel="Perfil" onPress={()=>go('profile')}><Icon name="fingerprint" color={C.green}/></Pressable></View>
- <View style={[S.card,S.stack]}><T bold size={12}>Semana Atual</T><Stats items={[[week?kilometers(week.meters)+' km':totals?'0,00 km':'18,4 km','Distância'],[week?clock(week.elapsedMs):totals?'00:00:00':'3h12','Tempo'],[week?String(week.count):totals?'0':'4','Atividades']]}/></View>
+ <View style={[S.card,S.stack]}><T bold size={12}>Semana Atual</T><Stats items={[[kilometers(totals.meters)+' km','Distância'],[weeklyDuration(totals.elapsedMs),'Tempo'],[String(totals.count),'Atividades']]}/></View>
  <Pressable onPress={()=>go('levels')} style={[S.card,S.row]}><Icon name="shield-half-full" size={42} color="#d0d5db"/><View style={[S.fill,{gap:4}]}><T size={10} color={C.muted}>Seu nível</T><T bold>SILVER</T><Bar value={62}/><T size={11} style={{textAlign:'right'}}>1.240 / 2.000 pts</T></View></Pressable>
  <View style={[S.between,{alignItems:'flex-start'}]}>{shortcuts.map(([icon,label,route])=><Pressable key={route} onPress={()=>go(route)} style={[S.fill,{alignItems:'center',gap:5}]}><View style={[S.center,{width:47,height:47,borderRadius:12,borderColor:'#32523b',borderWidth:1,backgroundColor:'#101b15'}]}><Icon name={icon} color={C.green}/></View><T size={10} center>{label}</T></Pressable>)}</View>
- <Pressable onPress={()=>go('challenges')}><PhotoCard source={photos.sunset} height={155}><T bold size={12}>DESAFIO DO MÊS</T><T bold size={20}>100K SEPTEMBER</T><T color={C.green} size={12}>Vamos juntos?</T></PhotoCard></Pressable>
+ {challenges.length>0&&<T size={16} bold>Desafios do clube</T>}
+ {challenges.map(challenge=><ChallengeCard key={challenge.id} challenge={challenge} onOpen={()=>go('challenges',{
+  tab:challenge.starts_on>challengeToday()?'Próximos':'Em andamento',
+ })}/>)}
  </Body>;
 }
 const kilometers=(meters)=>(meters/1000).toFixed(2).replace('.',',');
-function currentWeek(){
- const date=new Date();
- date.setDate(date.getDate()-(date.getDay()+6)%7);
- return date.toLocaleDateString('sv-SE');
-}
 const gpsText={
  idle:'Toque no Play para iniciar o GPS.',
  searching:'Buscando sua localização…',
@@ -40,8 +45,9 @@ function Metrics({stats}){
  return <Stats items={[[stats.distance,'Distância (km)'],[stats.pace,'Pace médio'],[stats.calories,'Calorias (kcal)']]}/>;
 }
 
-export function Start({go,back,user,notice}){
+export function Start({go,back,user,update,notice}){
  const {workout,start,pause,finish}=useRun();
+ const finalized=useRef(false);
  const profileWeight=weightInKg(user.weight);
  const weight=profileWeight??70;
  const stats=workoutStats(workout,weight);
@@ -58,7 +64,11 @@ export function Start({go,back,user,notice}){
   return ()=>listener.remove();
  },[inProgress]);
  function end(){
+  if(finalized.current||!inProgress)return;
+  finalized.current=true;
   const result=finish();
+  const finishedAt=new Date();
+  update(previous=>({runTotals:addWorkout(previous.runTotals,result,finishedAt)}));
   go('summary',{workout:result,weight,usesReferenceWeight:profileWeight===null});
  }
  const gpsIssue=workout.gps==='denied'||workout.gps==='unavailable';
@@ -87,8 +97,7 @@ export function Start({go,back,user,notice}){
 
 export const Running=Start;
 
-export function Summary({go,back,params,user,update,notice}){
- const saved=useRef(false);
+export function Summary({go,back,params,user,notice}){
  const {workout,weight,usesReferenceWeight}=params;
  if(!workout)return <Body>
   <Header title="Atividade" back={back}/>
@@ -97,16 +106,6 @@ export function Summary({go,back,params,user,update,notice}){
  </Body>;
  const stats=workoutStats(workout,weight);
  const date=new Date(workout.startedAt).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
- function save(){
-  if(saved.current)return;
-  saved.current=true;
-  const week=currentWeek();
-  const previous=user.runTotals?.week===week?user.runTotals:{meters:0,elapsedMs:0,count:0};
-  update({runTotals:{
-   week,meters:previous.meters+workout.meters,elapsedMs:previous.elapsedMs+workout.elapsedMs,count:previous.count+1,
-  }});
-  go('home');
- }
  async function share(){
   try{
    await Share.share({message:'Corrida · '+stats.distance+' km · '+stats.time+' · '+stats.pace+' min/km'});
@@ -123,6 +122,6 @@ export function Summary({go,back,params,user,update,notice}){
   <Stats items={[[stats.calories,'Calorias estimadas (kcal)']]}/>
  </View>
  {usesReferenceWeight&&<T color={C.muted} size={12}>Estimativa com peso de referência de 70 kg.</T>}
- <Btn label="Salvar" style={{borderRadius:12}} onPress={save}/>
+ <Btn label="Voltar para o início" style={{borderRadius:12}} onPress={()=>go('home')}/>
  </Body>;
 }

@@ -1,6 +1,9 @@
-import React,{useState} from 'react';
-import {Image,Pressable,View} from 'react-native';
+import React,{useRef,useState} from 'react';
+import {Image,Modal,Pressable,View} from 'react-native';
 import {Avatar,Bar,Body,Btn,C,Header,Icon,Item,PhotoCard,S,T,Tabs,photos} from './ui';
+
+import ChallengeCard from './challenges/ChallengeCard';
+import {challengeToday,enrollInChallenge} from './challenges/api';
 
 const arrow=<Icon name="chevron-right" size={16} color={C.muted}/>;
 const named=(names)=>names.map((name,i)=>[name,['42:11','43:02','44:15','45:01','45:26','45:30','46:02','46:18'][i]]);
@@ -20,12 +23,54 @@ export function Ranking({back,notice}){
  </Body>;
 }
 
-const challenges=[['run','Desafio 5K','Conclua 5 km em qualquer dia.','#8cf887'],['calendar-check-outline','3 Treinos na Semana','Complete 3 atividades.','#8cf887'],['speedometer','Pace Progressivo','Melhore 10% do seu pace.','#65b7ff'],['map-marker-radius-outline','Desafio das Cidades','Vitória vs Vila Velha.','#da9fff']];
-export function Challenges({notice}){
- const [tab,setTab]=useState('Em andamento');
+export function Challenges({accountId,challenges,challengeError,markEnrolled,notice,params}){
+ const today=challengeToday();
+ const [tab,setTab]=useState(params.tab||'Em andamento');
+ const [selected,setSelected]=useState(null);
+ const [busy,setBusy]=useState(false);
+ const confirming=useRef(false);
+ const visible=challenges.filter(challenge=>challenge.ends_on>=today&&
+  (tab==='Próximos'?challenge.starts_on>today:challenge.starts_on<=today));
+
+ function cancel(){
+  if(!confirming.current)setSelected(null);
+ }
+
+ async function confirm(){
+  if(!selected||confirming.current)return;
+  confirming.current=true;
+  setBusy(true);
+  try{
+   await enrollInChallenge(selected.id,accountId);
+   markEnrolled(selected.id);
+   setSelected(null);
+  }catch{
+   setSelected(null);
+   notice('Inscrição indisponível','Não foi possível confirmar. Confira se o desafio continua aberto e tente novamente.');
+  }finally{
+   confirming.current=false;
+   setBusy(false);
+  }
+ }
+
  return <Body>
- <Header title="Desafios"/><Tabs items={['Em andamento','Próximos']} value={tab} onChange={setTab}/>
- {tab==='Em andamento'?<><PhotoCard source={photos.sunset} height={148}><T bold size={21}>100K SEPTEMBER</T><T size={12}>CORRA. EVOLUA. CONQUISTE.</T><Bar value={18.4} style={{marginTop:6}}/><View style={S.between}><T size={11}>18,4 / 100 km</T><T size={10}>18 dias restantes</T></View></PhotoCard>{challenges.map(([icon,title,sub,tint])=><Item key={title} icon={icon} title={title} sub={sub} tint={tint} box onPress={()=>notice(title,sub)}/>)}</>:<Item icon="trophy-outline" title="Clube Health Run" sub="Em breve · Vitória, ES" box onPress={()=>notice('Próximos desafios','Acompanhe as novidades do Clube Health.')}/>}
+  <Header title="Desafios"/>
+  <Tabs items={['Em andamento','Próximos']} value={tab} onChange={setTab}/>
+  {challengeError&&<T color={C.muted} center>Não foi possível atualizar os desafios.</T>}
+  {!visible.length&&<T color={C.muted} center>{accountId?'Nenhum desafio nesta categoria.':'Entre na sua conta para ver os desafios.'}</T>}
+  {visible.map(challenge=><ChallengeCard key={challenge.id} challenge={challenge} onEnroll={()=>setSelected(challenge)}/>)}
+  <Modal transparent visible={Boolean(selected)} animationType="fade" onRequestClose={cancel}>
+   <View style={[S.center,{flex:1,padding:20,backgroundColor:'#000a'}]}>
+    <View accessibilityViewIsModal style={[S.card,{width:'100%',maxWidth:360,gap:12}]}>
+     <T bold size={18}>Você confirma sua inscrição nesse desafio?</T>
+     <T color={C.muted}>{selected?.name}</T>
+     <View style={S.row}>
+      <Btn label="Cancelar" kind="outline" style={{flex:1}} onPress={cancel}/>
+      <Btn label={busy?'Confirmando…':'Confirmar'} style={{flex:1}} onPress={confirm}/>
+     </View>
+    </View>
+   </View>
+  </Modal>
  </Body>;
 }
 

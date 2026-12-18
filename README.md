@@ -88,10 +88,22 @@ Na aba **Atividades**, toque no Play e permita o acesso à localização precisa
 
 - No Android, o mapa da atividade usa OpenStreetMap com o trajeto desenhado pelo app. As imagens do mapa precisam de internet, e o GPS e o desenho do percurso continuam funcionando se elas não carregarem. O iOS usa Apple Maps. Na versão web, use HTTPS ou localhost para liberar a geolocalização. O mapa web usa Leaflet com OpenStreetMap.
 - O pace médio divide o tempo ativo pela distância GPS. A estimativa de calorias usa 1 kcal por kg de peso por km, com o peso do perfil quando informado. Sem peso, o app sinaliza a referência de 70 kg.
-- Ao finalizar, o resumo mostra os segmentos e os valores calculados. Salvar atualiza os totais da semana do app. Os pontos do percurso ficam na sessão até sair do resumo. O app não registra localização em segundo plano.
+- Ao finalizar, o resumo mostra os segmentos e os valores calculados. Finalizar soma a distância, o tempo ativo e uma atividade no cartão Semana Atual. A semana começa na segunda-feira no horário do dispositivo. Os pontos do percurso ficam na sessão até sair do resumo. O app não registra localização em segundo plano.
 
 ## Foto de perfil
 
 Toque na foto do perfil para abrir a câmera ou a galeria. No navegador, a foto recebe uma camada cinza e um lápis ao passar o mouse ou focar pelo teclado. A câmera no navegador requer HTTPS ou localhost e permissão de acesso. A foto é armazenada neste dispositivo por conta.
 
 Em um build de desenvolvimento Android já instalado, rode `npm ci` e `npx expo run:android` na raiz do projeto para incluir os módulos nativos de foto.
+
+## Administração de desafios
+
+Aplique a nova migração com `supabase db push`. Para autorizar um administrador, copie o UUID do usuário em **Authentication → Users** e rode no SQL Editor do Supabase:
+
+```sql
+insert into public.challenge_admins (user_id)
+values ('UUID-DA-CONTA-ADMINISTRADORA')
+on conflict do nothing;
+```
+
+Entre no app com essa conta e abra **Mais → Administração**. Preencha nome, intervalo em DD/MM/AAAA, descrição e uma imagem JPG, PNG ou WebP de até 5 MB. O cartão aparece na Home e na categoria correspondente em **Desafios**. A inscrição pode ser confirmada até a data de encerramento no horário de São Paulo. O Supabase armazena uma inscrição por conta e desafio. As imagens publicadas são servidas pelo bucket público de capas.

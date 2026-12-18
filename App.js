@@ -8,10 +8,12 @@ import {Welcome,Account,Initial,Goals,Devices,Ready} from './src/Onboarding';
 import {Home,Start,Running,Summary} from './src/Activity';
 import {Ranking,Challenges,Levels,Benefits,Shop,Community,Events} from './src/Clube';
 import {Profile} from './src/Profile';
+import AdminChallenges from './src/challenges/AdminChallenges';
+import {canManageChallenges,loadChallenges} from './src/challenges/api';
 import {deleteProfilePhoto} from './src/profile/photo';
 import {Btn,C,Icon,Item,S,T} from './src/ui';
 
-const screens={welcome:Welcome,account:Account,initial:Initial,goals:Goals,devices:Devices,ready:Ready,home:Home,start:Start,running:Running,summary:Summary,ranking:Ranking,challenges:Challenges,levels:Levels,benefits:Benefits,shop:Shop,community:Community,events:Events,profile:Profile};
+const screens={welcome:Welcome,account:Account,initial:Initial,goals:Goals,devices:Devices,ready:Ready,home:Home,start:Start,running:Running,summary:Summary,ranking:Ranking,challenges:Challenges,levels:Levels,benefits:Benefits,shop:Shop,community:Community,events:Events,profile:Profile,admin:AdminChallenges};
 const tabs=[['home','home-outline','Início'],['start','calendar-check-outline','Atividades'],['challenges','trophy-outline','Desafios'],['community','account-group-outline','Comunidade'],['more','menu','Mais']];
 const tabScreens=new Set(['home','ranking','challenges','community','profile']);
 const menu=[['profile','account-circle-outline','Perfil'],['ranking','chart-bar','Ranking'],['levels','shield-star-outline','Níveis e conquistas'],['benefits','gift-outline','Benefícios'],['shop','shopping-outline','Loja Clube Health'],['events','calendar-outline','Eventos']];
@@ -25,14 +27,46 @@ function AppContent(){
  const [loaded,setLoaded]=useState(!backend);
  const [accountId,setAccountId]=useState(null);
  const [dialog,setDialog]=useState(null);
+ const [adminAccount,setAdminAccount]=useState(null);
+ const [challengeFeed,setChallengeFeed]=useState(null);
  const [more,setMore]=useState(false);
  const {name,params}=stack[stack.length-1];
  const Screen=screens[name];
+ const isAdmin=Boolean(accountId&&adminAccount===accountId);
+ const challengeData=challengeFeed?.accountId===accountId?challengeFeed:null;
+ const challenges=challengeData?.items||[];
+ useEffect(()=>{
+  if(!accountId){setAdminAccount(null);setChallengeFeed(null);return;}
+  let current=true;
+  canManageChallenges().then(allowed=>{
+   if(current)setAdminAccount(allowed?accountId:null);
+  }).catch(()=>{if(current)setAdminAccount(null);});
+  return ()=>{current=false;};
+ },[accountId]);
+ useEffect(()=>{
+  if(!accountId||!['home','challenges'].includes(name))return;
+  let current=true;
+  loadChallenges().then(items=>{
+   if(current)setChallengeFeed({accountId,items,error:false});
+  }).catch(()=>{
+   if(current)setChallengeFeed(prev=>({accountId,items:prev?.accountId===accountId?prev.items:[],error:true}));
+  });
+  return ()=>{current=false;};
+ },[accountId,name,params]);
+ function markEnrolled(id){
+  setChallengeFeed(prev=>prev?.accountId===accountId?{
+   ...prev,items:prev.items.map(item=>item.id===id?{...item,enrolled:true}:item),
+  }:prev);
+ }
+
  useEffect(()=>{
   if(!backend){
    let live=true;
    AsyncStorage.getItem(storageKey+':avatar:preview').then((uri)=>{
     if(live&&uri)setUser(prev=>prev.avatarUri?prev:{...prev,avatarUri:uri});
+   }).catch(()=>{});
+   AsyncStorage.getItem(storageKey+':weekly:preview').then((value)=>{
+    if(live&&value)setUser(prev=>prev.runTotals?prev:{...prev,runTotals:JSON.parse(value)});
    }).catch(()=>{});
    return ()=>{live=false;};
   }
@@ -105,6 +139,9 @@ function AppContent(){
    AsyncStorage.setItem(storageKey+':'+accountId,JSON.stringify({events,saved,goals,runTotals})).catch(()=>{});
   }
  },[accountId,loaded,user]);
+ useEffect(()=>{
+  if(!backend&&user.runTotals)AsyncStorage.setItem(storageKey+':weekly:preview',JSON.stringify(user.runTotals)).catch(()=>{});
+ },[user.runTotals]);
  const go=useCallback((next,options={})=>{
   setMore(false);
   setStack((prev)=>{
@@ -125,7 +162,7 @@ function AppContent(){
   const {error}=await backend.auth.signOut({scope:'local'});
   if(error)setDialog({title:'Não foi possível sair',message:error.message});
  }
- function update(values){setUser(prev=>({...prev,...values}));}
+ function update(values){setUser(prev=>({...prev,...(typeof values==='function'?values(prev):values)}));}
  async function changeAvatar(uri){
   const key=storageKey+':avatar:'+(accountId||'preview');
   try{
@@ -137,7 +174,7 @@ function AppContent(){
    throw new Error('Não foi possível salvar a foto neste dispositivo.');
   }
  }
- const appProps={go,back:name==='initial'&&accountId?signOut:back,user,update,changeAvatar,params,notice:(title,message)=>setDialog({title,message})};
+ const appProps={go,back:name==='initial'&&accountId?signOut:back,user,update,changeAvatar,params,isAdmin,accountId,challenges,challengeError:challengeData?.error,markEnrolled,notice:(title,message)=>setDialog({title,message})};
  return <View style={styles.outer}><SafeAreaView style={[styles.frame,Platform.OS==='web'&&name!=='welcome'&&{paddingTop:20}]} edges={name==='welcome'?['bottom']:['top','bottom']}>
  <StatusBar barStyle="light-content" translucent backgroundColor="transparent"/>
  {loaded&&<Screen key={name+String(params.login||'')} {...appProps}/>}
@@ -147,7 +184,8 @@ function AppContent(){
  })}</View>}
  <Modal visible={more||Boolean(dialog)} transparent animationType="fade" onRequestClose={()=>{setMore(false);setDialog(null);}}>
  <View style={styles.overlay}><Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={()=>{setMore(false);setDialog(null);}}/><View style={styles.panel}>
- {dialog?<><T size={21} bold>{dialog.title}</T><T color={C.muted}>{dialog.message}</T><Btn label="Fechar" onPress={()=>setDialog(null)}/></>:<><T size={21} bold>Mais</T>{menu.map(([route,icon,title])=><Item key={route} icon={icon} title={title} onPress={()=>go(route)} end={<Icon name="chevron-right" size={16}/>}/>)}{accountId&&<Item icon="logout" title="Sair da conta" onPress={signOut}/>}</>}
+ {dialog?<><T size={21} bold>{dialog.title}</T><T color={C.muted}>{dialog.message}</T><Btn label="Fechar" onPress={()=>setDialog(null)}/></>:<><T size={21} bold>Mais</T>{menu.map(([route,icon,title])=><Item key={route} icon={icon} title={title} onPress={()=>go(route)} end={<Icon name="chevron-right" size={16}/>}/>)}{isAdmin&&<Item icon="shield-account-outline" title="Administração" onPress={()=>go('admin')}/>}
+ {accountId&&<Item icon="logout" title="Sair da conta" onPress={signOut}/>}</>}
  </View></View>
  </Modal>
  </SafeAreaView></View>;
