@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,BackHandler,Modal,Platform,Pressable,StatusBar,StyleSheet,View} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -11,6 +11,7 @@ import {Profile} from './src/Profile';
 import AdminChallenges from './src/challenges/AdminChallenges';
 import {canManageChallenges,loadChallenges} from './src/challenges/api';
 import {deleteProfilePhoto} from './src/profile/photo';
+import {signedAvatar,uploadAvatar} from './src/profile/avatarStorage';
 import {Btn,C,Icon,Item,S,T} from './src/ui';
 
 const screens={welcome:Welcome,account:Account,initial:Initial,goals:Goals,devices:Devices,ready:Ready,home:Home,start:Start,running:Running,summary:Summary,ranking:Ranking,challenges:Challenges,levels:Levels,benefits:Benefits,shop:Shop,community:Community,events:Events,profile:Profile,admin:AdminChallenges};
@@ -26,6 +27,7 @@ function AppContent(){
  const [user,setUser]=useState({});
  const [loaded,setLoaded]=useState(!backend);
  const [accountId,setAccountId]=useState(null);
+ const activeAccount=useRef(null);
  const [dialog,setDialog]=useState(null);
  const [adminAccount,setAdminAccount]=useState(null);
  const [challengeFeed,setChallengeFeed]=useState(null);
@@ -79,6 +81,7 @@ function AppContent(){
     if(activeId){
      generation++;
      activeId=null;
+     activeAccount.current=null;
      setAccountId(null);
      setUser({});
      setMore(false);
@@ -89,22 +92,30 @@ function AppContent(){
    }
    if(activeId===id)return;
    activeId=id;
+   activeAccount.current=id;
    const request=++generation;
    setLoaded(false);
    try{
-    const [{profile,completed},stored,avatarUri]=await Promise.all([
+    const avatarKey=storageKey+':avatar:'+id;
+    const [{profile,completed},stored,localAvatar]=await Promise.all([
      loadProfile(session),AsyncStorage.getItem(storageKey+':'+id).catch(()=>null),
-     AsyncStorage.getItem(storageKey+':avatar:'+id).catch(()=>null),
+     AsyncStorage.getItem(avatarKey).catch(()=>null),
     ]);
     if(!live||request!==generation)return;
     const progress=stored?JSON.parse(stored):{};
-    setUser({...progress,...profile,avatarUri});
+    setUser({...progress,...profile,avatarUri:localAvatar});
     setAccountId(id);
     setDialog(null);
     setStack([{name:completed?'home':'initial',params:{}}]);
+    if(completed&&localAvatar&&!profile.avatar_path){
+     uploadAvatar(id,localAvatar,true).then(path=>{
+      if(live&&request===generation)setUser(prev=>prev.avatar_path?prev:{...prev,avatar_path:path});
+     }).catch(()=>{});
+    }
    }catch(error){
     if(!live||request!==generation)return;
     activeId=null;
+    activeAccount.current=null;
     setAccountId(null);
     setUser({});
     setStack([{name:'account',params:{login:true}}]);
@@ -142,6 +153,24 @@ function AppContent(){
  useEffect(()=>{
   if(!backend&&user.runTotals)AsyncStorage.setItem(storageKey+':weekly:preview',JSON.stringify(user.runTotals)).catch(()=>{});
  },[user.runTotals]);
+ useEffect(()=>{
+  if(!accountId||!user.avatar_path)return;
+  const path=user.avatar_path;
+  let current=true;
+  async function refresh(){
+   try{
+    const uri=await signedAvatar(path);
+    if(!current||activeAccount.current!==accountId)return;
+    setUser(prev=>prev.avatar_path===path?{...prev,avatarUri:uri}:prev);
+   }catch{
+    // Mantém a foto visível e tenta renovar o link quando o app voltar ao primeiro plano.
+   }
+  }
+  refresh();
+  const timer=setInterval(refresh,50*60*1000);
+  const foreground=AppState.addEventListener('change',state=>{if(state==='active')refresh();});
+  return ()=>{current=false;clearInterval(timer);foreground.remove();};
+ },[accountId,user.avatar_path]);
  const go=useCallback((next,options={})=>{
   setMore(false);
   setStack((prev)=>{
@@ -164,7 +193,24 @@ function AppContent(){
  }
  function update(values){setUser(prev=>({...prev,...(typeof values==='function'?values(prev):values)}));}
  async function changeAvatar(uri){
-  const key=storageKey+':avatar:'+(accountId||'preview');
+  if(accountId){
+   let path;
+   try{
+    path=await uploadAvatar(accountId,uri);
+   }catch(error){
+    await deleteProfilePhoto(uri);
+    throw new Error(error.message||'Não foi possível salvar a foto na sua conta.');
+   }
+   const remoteUri=await signedAvatar(path).catch(()=>null);
+   if(activeAccount.current===accountId){
+    update({avatar_path:path,avatarUri:remoteUri||uri});
+    if(remoteUri)await deleteProfilePhoto(uri);
+   }else{
+    await deleteProfilePhoto(uri);
+   }
+   return;
+  }
+  const key=storageKey+':avatar:preview';
   try{
    await AsyncStorage.setItem(key,uri);
    update({avatarUri:uri});

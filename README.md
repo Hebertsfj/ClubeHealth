@@ -92,7 +92,9 @@ Na aba **Atividades**, toque no Play e permita o acesso à localização precisa
 
 ## Foto de perfil
 
-Toque na foto do perfil para abrir a câmera ou a galeria. No navegador, a foto recebe uma camada cinza e um lápis ao passar o mouse ou focar pelo teclado. A câmera no navegador requer HTTPS ou localhost e permissão de acesso. A foto é armazenada neste dispositivo por conta.
+Toque na foto do perfil para abrir a câmera ou a galeria. No navegador, a foto recebe uma camada cinza e um lápis ao passar o mouse ou focar pelo teclado. A câmera no navegador requer HTTPS ou localhost e permissão de acesso. A foto de uma conta com perfil completo é sincronizada pelo bucket privado `profile-avatars`. A tabela `profiles` guarda somente `avatar_path`; o app gera links temporários de leitura. A prévia sem login mantém a foto local. Fotos locais de contas já existentes são enviadas ao entrar, se o perfil ainda não tiver uma foto na nuvem.
+
+Aplique a migração `202612030003_profile_avatars.sql` com `supabase db push` ou pelo SQL Editor do projeto conectado ao app. A migração libera leitura e envio apenas na própria pasta da conta. Formatos aceitos: JPG, PNG e WebP, até 5 MB.
 
 Em um build de desenvolvimento Android já instalado, rode `npm ci` e `npx expo run:android` na raiz do projeto para incluir os módulos nativos de foto.
 

@@ -25,3 +25,9 @@ function resizeWebPhoto(uri) {
   });
 }
 
+
+export async function readProfilePhoto(uri, limit) {
+  const image = await (await fetch(uri)).blob();
+  if (image.size > limit) throw new Error('A foto deve ter no máximo 5 MB.');
+  return image.arrayBuffer();
+}

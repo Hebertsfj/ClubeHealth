@@ -77,7 +77,7 @@ export function isoBirth(value){
 }
 export async function loadProfile(session){
  const client=requireBackend();
- const {data,error}=await client.from('profiles').select('birth,gender,height,weight,cep,street,number,neighborhood,city,state').eq('id',session.user.id).maybeSingle();
+ const {data,error}=await client.from('profiles').select('birth,gender,height,weight,cep,street,number,neighborhood,city,state,avatar_path').eq('id',session.user.id).maybeSingle();
  if(error)throw error;
  const metadata=session.user.user_metadata||{};
  const name=metadata.full_name||metadata.name||session.user.email?.split('@')[0]||'';

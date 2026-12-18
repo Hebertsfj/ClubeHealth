@@ -27,3 +27,10 @@ export async function deleteProfilePhoto(uri) {
     // A falha ao limpar a foto antiga não impede a troca.
   }
 }
+
+export async function readProfilePhoto(uri, limit) {
+  const {File} = await import('expo-file-system');
+  const file = new File(uri);
+  if (file.size > limit) throw new Error('A foto deve ter no máximo 5 MB.');
+  return file.arrayBuffer();
+}
