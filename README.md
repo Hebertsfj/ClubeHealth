@@ -100,7 +100,7 @@ Em um build de desenvolvimento Android já instalado, rode `npm ci` e `npx expo 
 
 ## Administração de desafios
 
-Aplique a nova migração com `supabase db push`. Para autorizar um administrador, copie o UUID do usuário em **Authentication → Users** e rode no SQL Editor do Supabase:
+Aplique as migrações com `supabase db push`. No SQL Editor, execute `202612030002_challenges.sql` e depois `202612030004_active_challenges.sql`. Para autorizar um administrador, copie o UUID do usuário em **Authentication → Users** e rode no SQL Editor do Supabase:
 
 ```sql
 insert into public.challenge_admins (user_id)
@@ -108,4 +108,12 @@ values ('UUID-DA-CONTA-ADMINISTRADORA')
 on conflict do nothing;
 ```
 
-Entre no app com essa conta e abra **Mais → Administração**. Preencha nome, intervalo em DD/MM/AAAA, descrição e uma imagem JPG, PNG ou WebP de até 5 MB. O cartão aparece na Home e na categoria correspondente em **Desafios**. A inscrição pode ser confirmada até a data de encerramento no horário de São Paulo. O Supabase armazena uma inscrição por conta e desafio. As imagens publicadas são servidas pelo bucket público de capas.
+Entre no app com essa conta e abra **Mais → Administração**. Preencha nome, intervalo em DD/MM/AAAA, descrição e uma imagem JPG, PNG ou WebP de até 5 MB. Os cartões aparecem na Home e em **Desafios** somente do dia inicial ao dia final, inclusive, no horário de São Paulo. A tela consulta o banco ao abrir e a cada 30 segundos enquanto está aberta. A inscrição fica disponível durante o mesmo período. As datas encerradas saem da lista e seus registros permanecem no banco. O Supabase armazena uma inscrição por conta e desafio. As imagens publicadas são servidas pelo bucket público de capas.
+
+## Níveis, histórico de corrida e compartilhamento
+
+Aplique `supabase/migrations/202612030005_running_activities.sql` no SQL Editor ou com `supabase db push`. A função `record_running_activity` registra a corrida da conta autenticada e atualiza a progressão em uma transação. Ela salva distância, início, fim, tempo ativo, tempo total com pausas, pace e segmentos de GPS. As políticas de acesso limitam a leitura à própria conta. O trajeto salvo contém coordenadas de localização.
+
+O nível começa em Iniciante. A partir da décima corrida finalizada, o cálculo compara a média aritmética das distâncias e a média dos paces das dez corridas mais recentes com os requisitos. O pace de cada corrida inclui as pausas. Uma atividade sem distância registrada não tem pace válido e impede uma nova promoção enquanto estiver nessa janela. A conta pode pular níveis e conserva o maior nível alcançado.
+
+No resumo da corrida, toque em **Compartilhar** e selecione uma foto. O app cria uma imagem vertical de 1080 × 1350 com a marca Clube Health, distância, pace e tempo total. No celular, selecione Instagram no menu do sistema, quando disponível. Na web, o navegador pode baixar o PNG para você publicar. Rode `npm ci` e `npx expo run:android` para instalar um build Android atualizado com os módulos de compartilhamento.

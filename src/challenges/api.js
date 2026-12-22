@@ -8,15 +8,24 @@ export async function canManageChallenges(){
  return data===true;
 }
 
+async function readAll(query){
+ const pageSize=200;
+ const rows=[];
+ for(let offset=0;;offset+=pageSize){
+  const {data,error}=await query().range(offset,offset+pageSize-1);
+  if(error)throw error;
+  rows.push(...data);
+  if(data.length<pageSize)return rows;
+ }
+}
+
 export async function loadChallenges(){
  const [challenges,enrollments]=await Promise.all([
-  backend.from('challenges').select('id,name,starts_on,ends_on,description,image_path').gte('ends_on',challengeToday()).order('starts_on').order('created_at',{ascending:false}),
-  backend.from('challenge_enrollments').select('challenge_id'),
+  readAll(()=>backend.from('active_challenges').select('id,name,starts_on,ends_on,description,image_path').order('starts_on').order('created_at',{ascending:false}).order('id')),
+  readAll(()=>backend.from('challenge_enrollments').select('challenge_id').order('challenge_id')),
  ]);
- if(challenges.error)throw challenges.error;
- if(enrollments.error)throw enrollments.error;
- const enrolled=new Set(enrollments.data.map(row=>row.challenge_id));
- return challenges.data.map(row=>({
+ const enrolled=new Set(enrollments.map(row=>row.challenge_id));
+ return challenges.map(row=>({
   ...row,
   image:backend.storage.from(bucket).getPublicUrl(row.image_path).data.publicUrl,
   enrolled:enrolled.has(row.id),

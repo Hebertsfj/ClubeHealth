@@ -1,9 +1,10 @@
 import React,{useRef,useState} from 'react';
 import {Image,Modal,Pressable,View} from 'react-native';
-import {Avatar,Bar,Body,Btn,C,Header,Icon,Item,PhotoCard,S,T,Tabs,photos} from './ui';
+import {Avatar,Body,Btn,C,Header,Icon,Item,PhotoCard,S,Stats,T,Tabs,photos} from './ui';
 
+import {formatPace,levels,runnerLevel} from './activity/levels';
 import ChallengeCard from './challenges/ChallengeCard';
-import {challengeToday,enrollInChallenge} from './challenges/api';
+import {enrollInChallenge} from './challenges/api';
 
 const arrow=<Icon name="chevron-right" size={16} color={C.muted}/>;
 const named=(names)=>names.map((name,i)=>[name,['42:11','43:02','44:15','45:01','45:26','45:30','46:02','46:18'][i]]);
@@ -23,21 +24,24 @@ export function Ranking({back,notice}){
  </Body>;
 }
 
-export function Challenges({accountId,challenges,challengeError,markEnrolled,notice,params}){
- const today=challengeToday();
- const [tab,setTab]=useState(params.tab||'Em andamento');
+export function Challenges({accountId,challenges,challengeError,markEnrolled,notice}){
+ const [tab,setTab]=useState('Não inscrito');
  const [selected,setSelected]=useState(null);
  const [busy,setBusy]=useState(false);
  const confirming=useRef(false);
- const visible=challenges.filter(challenge=>challenge.ends_on>=today&&
-  (tab==='Próximos'?challenge.starts_on>today:challenge.starts_on<=today));
+ const enrolledTab=tab==='Inscrito';
+ const visibleChallenges=challenges.filter(challenge=>challenge.enrolled===enrolledTab);
+ const currentChallenge=challenges.find(challenge=>challenge.id===selected?.id&&!challenge.enrolled);
+ const emptyMessage=accountId
+  ? enrolledTab?'Você ainda não se inscreveu em nenhum desafio ativo.':'Nenhum desafio ativo disponível para inscrição.'
+  : 'Entre na sua conta para ver os desafios.';
 
  function cancel(){
   if(!confirming.current)setSelected(null);
  }
 
  async function confirm(){
-  if(!selected||confirming.current)return;
+  if(!currentChallenge||confirming.current)return;
   confirming.current=true;
   setBusy(true);
   try{
@@ -55,11 +59,11 @@ export function Challenges({accountId,challenges,challengeError,markEnrolled,not
 
  return <Body>
   <Header title="Desafios"/>
-  <Tabs items={['Em andamento','Próximos']} value={tab} onChange={setTab}/>
+  <Tabs items={['Não inscrito','Inscrito']} value={tab} onChange={setTab}/>
   {challengeError&&<T color={C.muted} center>Não foi possível atualizar os desafios.</T>}
-  {!visible.length&&<T color={C.muted} center>{accountId?'Nenhum desafio nesta categoria.':'Entre na sua conta para ver os desafios.'}</T>}
-  {visible.map(challenge=><ChallengeCard key={challenge.id} challenge={challenge} onEnroll={()=>setSelected(challenge)}/>)}
-  <Modal transparent visible={Boolean(selected)} animationType="fade" onRequestClose={cancel}>
+  {!visibleChallenges.length&&<T color={C.muted} center>{emptyMessage}</T>}
+  {visibleChallenges.map(challenge=><ChallengeCard key={challenge.id} challenge={challenge} onEnroll={()=>setSelected(challenge)}/>)}
+  <Modal transparent visible={Boolean(currentChallenge)} animationType="fade" onRequestClose={cancel}>
    <View style={[S.center,{flex:1,padding:20,backgroundColor:'#000a'}]}>
     <View accessibilityViewIsModal style={[S.card,{width:'100%',maxWidth:360,gap:12}]}>
      <T bold size={18}>Você confirma sua inscrição nesse desafio?</T>
@@ -74,14 +78,24 @@ export function Challenges({accountId,challenges,challengeError,markEnrolled,not
  </Body>;
 }
 
-const medals=[['BRONZE','#be8156'],['SILVER','#b7c3d1'],['GOLD','#e6ad48'],['BLACK','#6d737a'],['ELITE','#a389ff']];
-export function Levels({back,notice}){
+export function Levels({back,user}){
+ const progress=user.runningProgress;
+ const current=runnerLevel(progress);
+ const count=progress?.sample_count||0;
  return <Body>
- <Header title="" back={back}/>
- <View style={{alignItems:'center',gap:7}}><T color="#b5e2b1">Seu nível atual</T><Icon name="shield-half-full" size={100} color="#c6ced8"/><T bold size={24}>SILVER</T></View>
- <Bar value={62}/><T bold center>1.240 / 2.000 pts</T><T color={C.muted} center size={12}>Faltam 760 pontos para <T color={C.green} size={12} bold>GOLD</T></T>
- <View style={[S.between,{marginVertical:10}]}>{medals.map(([name,tint])=><Pressable key={name} onPress={()=>notice(name,name==='SILVER'?'Seu nível atual.':'Nível do Clube Health.')} style={{alignItems:'center',gap:2}}><Icon name="shield-star" color={tint} size={36}/><T size={9}>{name}</T></Pressable>)}</View>
- <T bold>Conquistas recentes</T><Item icon="run" title="5K Concluído" sub="+200 pontos" box/><Item icon="calendar-check" title="3 semanas seguidas" sub="+150 pontos" box/><Item icon="timer-outline" title="Novo recorde de pace" sub="+100 pontos" box/>
+  <Header title="Níveis" back={back}/>
+  <View style={[S.card,{alignItems:'center',gap:6}]}>
+   <T color={C.muted}>Seu nível atual</T>
+   <Icon name="shield-star" size={72} color={current.color}/>
+   <T bold size={24} color={current.color}>{current.name}</T>
+   <T color={C.muted}>{count} de 10 atividades na média</T>
+   <Stats items={[[progress?.avg_distance_m==null?'—':(progress.avg_distance_m/1000).toFixed(2).replace('.',',')+' km','Distância média'],[formatPace(progress?.avg_pace_sec_per_km),'Pace médio']]}/>
+  </View>
+  <T color={C.muted} size={12}>O nível considera as últimas 10 atividades e inclui pausas no pace. Você pode pular níveis e mantém o maior nível conquistado.</T>
+  {levels.map(level=><View key={level.name} style={[S.card,{gap:8,borderColor:level===current?level.color:C.line}]}>
+   <View style={S.between}><View style={S.row}><Icon name="shield-star" size={28} color={level.color}/><T bold color={level.color}>{level.name}</T></View>{level===current&&<T size={11} color={C.muted}>Nível atual</T>}</View>
+   {level.goals.length?level.goals.map(([distance,pace])=><View key={distance} style={S.between}><T size={13}>{distance} de média</T><T size={13} color={C.muted}>Até {formatPace(pace)}</T></View>):<T size={13} color={C.muted}>Cadastro no aplicativo</T>}
+  </View>)}
  </Body>;
 }
 
@@ -113,7 +127,7 @@ export function Shop({back,notice}){
  <Header title="Loja" back={back} action={<Pressable accessibilityLabel="Sacola" onPress={()=>notice('Sacola','A loja está em modo de demonstração.')}><Icon name="shopping-outline"/></Pressable>}/>
  <Tabs items={['Vestuário','Acessórios','Suplementos','Todos']} value={tab} onChange={(value)=>{setTab(value);setFiltered(true);}}/>
  <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{visible.map(([name,price,photo])=><Pressable key={name} style={{width:'48.5%',backgroundColor:'#f8f8f8',borderRadius:10,overflow:'hidden'}} onPress={()=>notice(name,price+' · Catálogo demonstrativo')}><Image source={photos[photo]} resizeMode="cover" style={{width:'100%',height:140,backgroundColor:'#fff'}}/><View style={{padding:8,gap:2}}><T color="#222" size={11}>{name}</T><T color="#111" bold>{price}</T></View></Pressable>)}</View>
- {!visible.length&&<T color={C.muted} center>Em breve, novos produtos.</T>}
+ {!challenges.length&&<T color={C.muted} center>Em breve, novos produtos.</T>}
  </Body>;
 }
 

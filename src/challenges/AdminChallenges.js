@@ -50,7 +50,8 @@ export default function AdminChallenges({isAdmin,back,go,notice}){
   setSaving(true);
   try{
    await publishChallenge({name:name.trim(),startsOn,endsOn,description:description.trim(),image});
-   go('challenges',{tab:startsOn>challengeToday()?'Próximos':'Em andamento'});
+   go('challenges');
+   if(startsOn>challengeToday())notice('Desafio agendado','O cartão aparecerá na data de início.');
   }catch(error){
    notice('Não foi possível salvar',error.message);
   }finally{

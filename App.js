@@ -5,11 +5,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import {backend,completeCallback,loadProfile} from './src/auth';
 import {Welcome,Account,Initial,Goals,Devices,Ready} from './src/Onboarding';
+import {loadRunningProgress} from './src/activity/storage';
 import {Home,Start,Running,Summary} from './src/Activity';
 import {Ranking,Challenges,Levels,Benefits,Shop,Community,Events} from './src/Clube';
 import {Profile} from './src/Profile';
 import AdminChallenges from './src/challenges/AdminChallenges';
-import {canManageChallenges,loadChallenges} from './src/challenges/api';
+import {canManageChallenges,challengeToday,loadChallenges} from './src/challenges/api';
 import {deleteProfilePhoto} from './src/profile/photo';
 import {signedAvatar,uploadAvatar} from './src/profile/avatarStorage';
 import {Btn,C,Icon,Item,S,T} from './src/ui';
@@ -48,12 +49,29 @@ function AppContent(){
  useEffect(()=>{
   if(!accountId||!['home','challenges'].includes(name))return;
   let current=true;
-  loadChallenges().then(items=>{
-   if(current)setChallengeFeed({accountId,items,error:false});
-  }).catch(()=>{
-   if(current)setChallengeFeed(prev=>({accountId,items:prev?.accountId===accountId?prev.items:[],error:true}));
-  });
-  return ()=>{current=false;};
+  let loading=false;
+  async function refresh(){
+   if(loading)return;
+   loading=true;
+   try{
+    const items=await loadChallenges();
+    if(current)setChallengeFeed(prev=>{
+     const confirmed=new Set(prev?.accountId===accountId?prev.items.filter(item=>item.enrolled).map(item=>item.id):[]);
+     return {accountId,items:items.map(item=>confirmed.has(item.id)?{...item,enrolled:true}:item),error:false};
+    });
+   }catch{
+    const today=challengeToday();
+    if(current)setChallengeFeed(prev=>({
+     accountId,items:prev?.accountId===accountId?prev.items.filter(item=>item.starts_on<=today&&today<=item.ends_on):[],error:true,
+    }));
+   }finally{
+    loading=false;
+   }
+  }
+  refresh();
+  const timer=setInterval(refresh,30000);
+  const listener=AppState.addEventListener('change',state=>{if(state==='active')refresh();});
+  return ()=>{current=false;clearInterval(timer);listener.remove();};
  },[accountId,name,params]);
  function markEnrolled(id){
   setChallengeFeed(prev=>prev?.accountId===accountId?{
@@ -97,13 +115,14 @@ function AppContent(){
    setLoaded(false);
    try{
     const avatarKey=storageKey+':avatar:'+id;
-    const [{profile,completed},stored,localAvatar]=await Promise.all([
+    const [{profile,completed},stored,localAvatar,runningProgress]=await Promise.all([
      loadProfile(session),AsyncStorage.getItem(storageKey+':'+id).catch(()=>null),
      AsyncStorage.getItem(avatarKey).catch(()=>null),
+     loadRunningProgress(id).catch(()=>null),
     ]);
     if(!live||request!==generation)return;
     const progress=stored?JSON.parse(stored):{};
-    setUser({...progress,...profile,avatarUri:localAvatar});
+    setUser({...progress,...profile,avatarUri:localAvatar,runningProgress});
     setAccountId(id);
     setDialog(null);
     setStack([{name:completed?'home':'initial',params:{}}]);
